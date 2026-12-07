@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<title>ArabDesign Open | استوديو الشهادات</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="top"><span class="mark" aria-hidden="true">أ</span><strong dir="ltr">ArabDesign Open</strong><span class="local">معالجة محلية</span></header>
+<main>
+<div class="intro"><h1>استوديو الشهادات</h1><p>خصّص القالب، استورد قائمة الأسماء، ثم صدّر الشهادات.</p></div>
+<div class="workspace">
+<section class="editor" aria-labelledby="editor-title">
+<h2 id="editor-title">إعداد الشهادة</h2>
+<label>توزيع الشعارات<select id="layout"><option value="single">شعار في المنتصف</option><option value="label">شعار وبجانبه اسم الجهة</option><option value="dual">شعاران على الجهتين</option></select></label>
+<label>الشعار الأساسي <input type="file" id="primary" accept="image/png,image/jpeg,image/webp"></label>
+<label id="secondary-field" hidden>الشعار المقابل <input type="file" id="secondary" accept="image/png,image/jpeg,image/webp"></label>
+<label id="org-field" hidden>اسم الجهة بجوار الشعار <textarea id="org" rows="2" maxlength="100">مؤسسة آفاق
+للتعلّم والتطوير</textarea></label>
+<div class="import">
+<label>استيراد الأسماء من CSV<input type="file" id="csv" accept=".csv,text/csv"></label>
+<div class="import-links"><a href="sample.csv" download>تنزيل ملف مثال</a><button id="reset" type="button" class="link">استعادة المثال</button></div>
+</div>
+<details open><summary>نص الشهادة</summary>
+<label>العنوان<input id="title" maxlength="65" value="شهادة شكر وتقدير"></label>
+<label>المقدمة<input id="intro" maxlength="130" value="نتقدم بخالص الشكر والتقدير إلى"></label>
+<label>سبب التكريم<textarea id="body" rows="3" maxlength="290">تقديرًا للمشاركة المميزة في برنامج التعلّم والإبداع،
+مع أطيب التمنيات بدوام التوفيق والنجاح.</textarea></label>
+<label>صفة الموقّع<input id="role" maxlength="75" value="إدارة البرنامج"></label>
+<label>اسم الموقّع<input id="signer" maxlength="75"></label>
+</details>
+</section>
+<section class="preview" aria-labelledby="preview-title">
+<div class="preview-head"><h2 id="preview-title">معاينة الشهادة</h2><span id="count"></span></div>
+<div class="stage"><canvas id="sheet" width="2100" height="1485" role="img" aria-label="معاينة الشهادة"></canvas></div>
+<div class="preview-foot"><label>المستفيد<select id="recipient"></select></label><div class="actions"><button id="png">تنزيل PNG</button><button id="pdf" class="primary">طباعة الكل / PDF</button></div></div>
+<p id="status" role="status"></p>
+</section>
+</div>
+</main>
+<div id="print-area" aria-hidden="true"></div>
+</body>
+</html>
