@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>ArabDesign Open | قالب PowerPoint الخاص بك</title><link rel="stylesheet" href="style.css"><script defer src="powerpoint.js"></script></head>
+<body>
+<header class="top"><span class="mark" aria-hidden="true">أ</span><strong dir="ltr">ArabDesign Open</strong><a class="local" href="index.html">القالب العام</a></header>
+<main><div class="intro"><h1>استخدم قالب الشهادة الأصلي</h1><p>اختر ملفك من جهازك. يبقى القالب والأسماء والخط داخل المتصفح.</p></div>
+<div class="workspace"><section class="editor"><h2>إعداد التصدير</h2>
+<label>قالب الشهادة المتوافق (.potx)<input id="template" type="file" accept=".potx"></label>
+<label>الخط من جهازك، اختياري (.ttf أو .otf)<input id="font" type="file" accept=".ttf,.otf"></label>
+<label>النموذج<select id="model"><option value="1">الشريحة ١</option><option value="2">الشريحة ٢</option><option value="3">الشريحة ٣</option></select></label>
+<label>الأسماء من CSV<input id="csv" type="file" accept=".csv"></label>
+<a href="sample.csv" download>تنزيل ملف مثال</a>
+<label>المستفيد<select id="person"></select></label>
+<label>نطاق التنزيل<select id="scope"><option value="all">كل الأسماء</option><option value="one">الشهادة المحددة</option></select></label>
+</section><section class="preview"><div class="preview-head"><h2>معاينة تقريبية</h2></div>
+<div class="stage"><canvas id="preview" width="1200" height="850" hidden aria-label="معاينة تقريبية للشهادة"></canvas></div>
+<div class="preview-foot"><button id="download" class="primary" disabled>تنزيل PowerPoint قابل للتعديل</button></div>
+<p id="status" role="status">اختر قالب الشهادة الأصلي للبدء.</p>
+</section></div></main></body></html>
