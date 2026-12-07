@@ -9,7 +9,15 @@ const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationsh
 const packaging = "http://schemas.openxmlformats.org/package/2006/relationships";
 const content = "http://schemas.openxmlformats.org/package/2006/content-types";
 const invalid = () => new Error("تعذّرت قراءة الملف. اختر قالب الشهادة الأصلي المتوافق.");
-let template, names = [], previewVersion = 0, fontFace;
+let template, names = [], previewVersion = 0, fontFace, logo;
+const backgrounds = new Map();
+const controls = ["intro", "body", "role", "signer", "org"];
+const values = () => Object.fromEntries(controls.map(id => [id, element(id).value.trim()]));
+const lines = text => text.split(/\r?\n/);
+const textOf = shape => tags(shape, drawing, "p").flatMap(paragraph =>
+  [...paragraph.children].map(node => node.localName === "br" ? "\n" :
+    tags(node, drawing, "t").map(run => run.textContent).join("")).join("").split("\n"));
+
 
 function decodeXml(bytes) {
   const doc = new DOMParser().parseFromString(decoder.decode(bytes), "application/xml");
@@ -123,7 +131,42 @@ function slide(files, number) {
   return {doc, shapes};
 }
 
-function exportDeck(files, number, people) {
+function replaceText(shape, entries) {
+  if (textOf(shape).join("\n") === entries.join("\n")) return;
+  const paragraphs = tags(shape, drawing, "p");
+  entries.forEach((text, index) => {
+    const paragraph = paragraphs[index] ?? paragraphs.at(-1).cloneNode(true);
+    if (!paragraph.parentNode) paragraphs[0].parentNode.append(paragraph);
+    const runs = tags(paragraph, drawing, "t");
+    if (runs.length) runs[0].textContent = text;
+    for (const run of runs.slice(1)) run.textContent = "";
+    for (const br of tags(paragraph, drawing, "br")) br.remove();
+  });
+  for (const paragraph of paragraphs.slice(entries.length)) paragraph.remove();
+}
+
+function coordinates(shape, x, y, w, h) {
+  const transform = tags(shape, drawing, "xfrm")[0];
+  const position = tags(transform, drawing, "off")[0], size = tags(transform, drawing, "ext")[0];
+  for (const [node, key, value] of [[position,"x",x],[position,"y",y],[size,"cx",w],[size,"cy",h]]) {
+    node.setAttribute(key, Math.round(value));
+  }
+}
+
+function identify(shape, id, label) {
+  const properties = tags(shape,presentation,"cNvPr")[0];
+  properties.setAttribute("id", id);
+  properties.setAttribute("name", label);
+  for (const extension of tags(properties, drawing, "extLst")) extension.remove();
+}
+
+function logoBounds(image) {
+  const scale = Math.min(1200000 / image.width, 680000 / image.height);
+  const w = image.width * scale, h = image.height * scale;
+  return [620000 + (1200000 - w) / 2, 630000 + (680000 - h) / 2, w, h];
+}
+
+function exportDeck(files, number, people, settings = values(), second = logo) {
   const output = new Map([...files].filter(([key]) => !/^ppt\/(slides|notesSlides)\//.test(key)));
   const rels = decodeXml(files.get("ppt/_rels/presentation.xml.rels"));
   const doc = decodeXml(files.get("ppt/presentation.xml"));
@@ -143,13 +186,50 @@ function exportDeck(files, number, people) {
   for (const node of tags(slideRels, packaging, "Relationship")) {
     if (node.getAttribute("Type") === office + "/notesSlide") node.remove();
   }
+  if (number === 3 && second) {
+    output.set("ppt/media/arabdesign-logo.png", second.bytes);
+    if (!tags(types, content, "Default").some(item => item.getAttribute("Extension") === "png")) {
+      const png = types.createElementNS(content, "Default");
+      png.setAttribute("Extension", "png");
+      png.setAttribute("ContentType", "image/png");
+      types.documentElement.prepend(png);
+    }
+    const image = slideRels.createElementNS(packaging, "Relationship");
+    image.setAttribute("Id", "rId9002");
+    image.setAttribute("Type", office + "/image");
+    image.setAttribute("Target", "../media/arabdesign-logo.png");
+    slideRels.documentElement.append(image);
+  }
   const relationBytes = encodeXml(slideRels);
   people.forEach((name, index) => {
     const n = index + 1, id = "rId" + (1000 + n);
     const {doc: page, shapes} = slide(files, number);
-    const runs = tags(shapes[3], drawing, "t");
-    runs[0].textContent = name;
-    for (const run of runs.slice(1)) run.textContent = "";
+    replaceText(shapes[0], lines(settings.body));
+    replaceText(shapes[1], [settings.role, settings.signer]);
+    replaceText(shapes[2], [settings.intro]);
+    replaceText(shapes[3], [name]);
+    const tree = shapes[0].parentNode;
+    if (number === 2 && settings.org) {
+      const org = shapes[2].cloneNode(true);
+      identify(org, "9001", "اسم الجهة");
+      coordinates(org, 3890000, 605000, 1710000, 800000);
+      replaceText(org, lines(settings.org).slice(0, 4));
+      for (const run of tags(org, drawing, "rPr")) {
+        run.setAttribute("sz", "950");
+        for (const color of tags(run, drawing, "srgbClr")) color.setAttribute("val", "17666D");
+      }
+      tree.append(org);
+    }
+    if (number === 3 && second) {
+      const picture = tags(page, presentation, "pic")[0].cloneNode(true);
+      identify(picture, "9002", "الشعار المقابل");
+      coordinates(picture, ...logoBounds(second.image));
+      for (const crop of tags(picture, drawing, "srcRect")) crop.remove();
+      const blip = tags(picture, drawing, "blip")[0];
+      blip.replaceChildren();
+      blip.setAttributeNS(office, "r:embed", "rId9002");
+      tree.append(picture);
+    }
     const path = `ppt/slides/slide${n}.xml`;
     output.set(path, encodeXml(page));
     output.set(`ppt/slides/_rels/slide${n}.xml.rels`, relationBytes);
@@ -202,49 +282,116 @@ function importNames(text) {
   return people;
 }
 
-function setPeople(people) {
+function setPeople(people, write = true) {
+  const current = names[+element("person").value];
   names = people;
+  if (write) element("names").value = people.join("\n");
   element("person").replaceChildren(...names.map((name, index) => new Option(name, index)));
+  if (names.includes(current)) element("person").value = names.indexOf(current);
+  refreshButtons();
+}
+
+function refreshButtons() {
+  element("names-csv").disabled = !names.length;
+  for (const id of ["download", "png", "print"]) element(id).disabled = !template || !names.length;
+}
+
+function model() { return Number(element("model").value); }
+function selectedNames() {
+  const current = names[+element("person").value];
+  return element("scope").value === "all" ? [...names] : [current];
+}
+function settingsForShape(settings, index, name) {
+  return [lines(settings.body), [settings.role, settings.signer], [settings.intro], [name]][index];
+}
+
+function draw(canvas, image, shapes, number, name, settings, second, family) {
+  const ctx = canvas.getContext("2d");
+  ctx.save();
+  ctx.scale(canvas.width / 1200, canvas.height / 850);
+  ctx.drawImage(image, 0, 0, 1200, 850);
+  ctx.strokeStyle = "#428c8b";
+  ctx.strokeRect(30, 30, 1140, 790);
+  for (const [x, y, direction] of [[0, 0, 1], [1200, 850, -1]]) {
+    ctx.fillStyle = "#3a2a7a";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + direction * 360, y);
+    ctx.lineTo(x + direction * 335, y + direction * 25);
+    ctx.lineTo(x + direction * 25, y + direction * 25);
+    ctx.lineTo(x + direction * 25, y + direction * 231);
+    ctx.lineTo(x, y + direction * 258);
+    ctx.fill();
+    ctx.fillStyle = "#4d66a0";
+    ctx.fillRect(direction > 0 ? x + 200 : x - 360, direction > 0 ? y : y - 25, 160, 25);
+    ctx.fillStyle = "#5aaac5";
+    ctx.fillRect(direction > 0 ? x : x - 23, direction > 0 ? y + 317 : y - 485, 23, 146);
+  }
+  ctx.direction = "rtl";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  function write(text, x, y, width, size, lineHeight, color) {
+    ctx.font = `${size}px ${family}`;
+    ctx.fillStyle = color;
+    for (const line of text) {
+      ctx.fillText(line, x, y, width);
+      y += lineHeight;
+    }
+  }
+  shapes.slice(0, 4).forEach((shape, index) => {
+    const transform = tags(shape, drawing, "xfrm")[0];
+    const position = tags(transform, drawing, "off")[0], extent = tags(transform, drawing, "ext")[0];
+    const width = +extent.getAttribute("cx") * 1200 / 10693400;
+    const x = +position.getAttribute("x") * 1200 / 10693400 + width / 2;
+    const y = +position.getAttribute("y") * 850 / 7569200;
+    const entries = settingsForShape(settings, index, name);
+    const size = index === 3 ? 39 : Math.min(27, 140 / Math.max(1, entries.length));
+    write(entries, x, y, width - 8, size, size * 1.27, index === 3 ? "#3a2a7a" : "#000");
+  });
+  if (number === 2 && settings.org) {
+    write(lines(settings.org).slice(0, 4), 532, 71, 191, 14, 16, "#17666d");
+    ctx.fillRect(640, 73, 1, 63);
+  }
+  if (number === 3 && second) {
+    const [x, y, w, h] = logoBounds(second.image);
+    ctx.drawImage(second.image, x * 1200 / 10693400, y * 850 / 7569200, w * 1200 / 10693400, h * 850 / 7569200);
+  }
+  ctx.restore();
+}
+
+async function drawingContext() {
+  const files = template, number = model();
+  const settings = values(), second = logo;
+  const family = fontFace ? "ImportedCertificateFont" : '"Helvetica Neue W23 for SKY Reg","Helvetica Neue W23 for SKY",Arial';
+  if (!backgrounds.has(number)) {
+    backgrounds.set(number, createImageBitmap(new Blob([files.get(`ppt/media/image${number}.jpg`)], {type:"image/jpeg"})));
+  }
+  const image = await backgrounds.get(number);
+  const {shapes} = slide(files, number);
+  return (canvas, name) => draw(canvas, image, shapes, number, name, settings, second, family);
 }
 
 async function update() {
   const version = ++previewVersion;
+  element("org-field").hidden = model() !== 2;
+  element("logo-field").hidden = model() !== 3;
   if (!template) return;
   try {
-    const number = +element("model").value;
-    const {shapes} = slide(template, number);
-    const image = await createImageBitmap(new Blob([template.get(`ppt/media/image${number}.jpg`)], {type:"image/jpeg"}));
-    try {
-      if (version !== previewVersion) return;
-      const canvas = element("preview"), ctx = canvas.getContext("2d");
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = "#428c8b";
-      ctx.strokeRect(30, 30, 1140, 790);
-      ctx.direction = "rtl";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      const family = fontFace ? "ImportedCertificateFont" : '"Helvetica Neue W23 for SKY Reg","Helvetica Neue W23 for SKY",Arial';
-      shapes.slice(0, 4).forEach((shape, index) => {
-        const position = tags(shape, drawing, "off")[0], extent = tags(shape, drawing, "ext")[0];
-        const width = +extent.getAttribute("cx") * 1200 / 10693400;
-        const x = +position.getAttribute("x") * 1200 / 10693400 + width / 2;
-        let y = +position.getAttribute("y") * 850 / 7569200;
-        const size = index === 3 ? 39 : 27;
-        ctx.font = `${size}px ${family}`;
-        ctx.fillStyle = index === 3 ? "#3a2a7a" : "#000";
-        const lines = index === 3 ? [names[+element("person").value]] : tags(shape, drawing, "p").flatMap(p => {
-          const text = [...p.children].map(node => node.localName === "br" ? "\n" :
-            tags(node, drawing, "t").map(run => run.textContent).join("")).join("");
-          return text.split("\n");
-        });
-        for (const line of lines) {
-          ctx.fillText(line ?? "", x, y, width - 8);
-          y += size * 1.26;
-        }
-      });
-      canvas.hidden = false;
-    } finally { image.close(); }
+    const paint = await drawingContext();
+    if (version !== previewVersion) return;
+    const canvas = element("preview");
+    paint(canvas, names[+element("person").value] ?? "");
+    canvas.hidden = false;
   } catch (error) { status(error.message); }
+}
+
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 element("template").addEventListener("change", async event => {
@@ -255,11 +402,15 @@ element("template").addEventListener("change", async event => {
     for (const number of [1, 2, 3]) slide(files, number);
     if (element("template").files[0] !== file) return;
     template = files;
-    if (!names.length) {
-      const {shapes} = slide(files, +element("model").value);
-      setPeople([tags(shapes[3], drawing, "t").map(run => run.textContent).join("")]);
-    }
-    element("download").disabled = false;
+    backgrounds.clear();
+    const {shapes} = slide(files, model());
+    element("body").value = textOf(shapes[0]).join("\n");
+    const [role, signer] = textOf(shapes[1]);
+    element("role").value = role ?? "";
+    element("signer").value = signer ?? "";
+    element("intro").value = textOf(shapes[2]).join(" ");
+    if (!names.length) setPeople([textOf(shapes[3]).join(" ").trim()]);
+    refreshButtons();
     status("تم فتح القالب محليًا. يحافظ تنزيل PowerPoint على عناصر الشريحة الأصلية.");
     update();
   } catch (error) { status(error.message); }
@@ -291,15 +442,96 @@ element("csv").addEventListener("change", async event => {
   } catch (error) { status(error.message); }
 });
 for (const id of ["model", "person"]) element(id).addEventListener("change", update);
+for (const id of controls) element(id).addEventListener("input", update);
+element("names").addEventListener("input", () => {
+  const people = lines(element("names").value).map(name => name.trim()).filter(Boolean);
+  if (people.length > 500 || people.some(name => name.length > 120)) {
+    setPeople([], false);
+    status("الحد الأقصى ٥٠٠ اسم و١٢٠ حرفًا للاسم.");
+  } else {
+    setPeople(people, false);
+    status(people.length ? `عدد الشهادات · ${people.length.toLocaleString("ar-SA")}` : "أضف اسمًا للمعاينة والتصدير.");
+  }
+  update();
+});
+
+element("names-csv").addEventListener("click", () => {
+  const csv = "\uFEFFname\r\n" + names.map(name => '"' + name.replaceAll('"', '""') + '"').join("\r\n");
+  download(new Blob([csv], {type:"text/csv;charset=utf-8"}), "الأسماء.csv");
+});
+
+element("logo").addEventListener("change", async () => {
+  const input = element("logo"), file = input.files[0];
+  if (!file) { logo = null; update(); return; }
+  try {
+    if (file.size > 8_000_000 || !["image/png","image/jpeg","image/webp"].includes(file.type)) {
+      throw new Error("اختر صورة PNG أو JPEG أو WebP حتى ٨ ميغابايت.");
+    }
+    const original = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 900 / original.width, 900 / original.height);
+    canvas.width = Math.max(1, Math.round(original.width * scale));
+    canvas.height = Math.max(1, Math.round(original.height * scale));
+    canvas.getContext("2d").drawImage(original, 0, 0, canvas.width, canvas.height);
+    original.close();
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const image = await createImageBitmap(blob);
+    if (input.files[0] !== file) { image.close(); return; }
+    logo = {bytes, image};
+    update();
+  } catch (error) { status(error.message); }
+});
+
 element("download").addEventListener("click", () => {
   try {
-    const people = element("scope").value === "all" ? names : [names[+element("person").value]];
-    const url = URL.createObjectURL(exportDeck(template, +element("model").value, people));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `شهادات-${people.length}.pptx`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const people = selectedNames();
+    download(exportDeck(template, model(), people), `شهادات-${people.length}.pptx`);
     status("تم تجهيز ملف PowerPoint.");
   } catch (error) { status(error.message); }
+});
+
+element("png").addEventListener("click", async () => {
+  try {
+    const paint = await drawingContext(), canvas = document.createElement("canvas");
+    canvas.width = 2100;
+    canvas.height = 1485;
+    paint(canvas, names[+element("person").value]);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    download(blob, "شهادة.png");
+  } catch (error) { status(error.message); }
+});
+
+element("print").addEventListener("click", async () => {
+  const button = element("print"), target = element("print-area"), urls = [];
+  const cleanup = () => {
+    target.replaceChildren();
+    urls.forEach(url => URL.revokeObjectURL(url));
+    refreshButtons();
+  };
+  button.disabled = true;
+  status("جارٍ تجهيز صفحات الطباعة…");
+  try {
+    const people = selectedNames(), paint = await drawingContext();
+    const canvas = document.createElement("canvas");
+    canvas.width = 1400;
+    canvas.height = 990;
+    for (const name of people) {
+      paint(canvas, name);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      const url = URL.createObjectURL(blob);
+      urls.push(url);
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      target.append(image);
+    }
+    status("اختر «حفظ بصيغة PDF» من نافذة الطباعة.");
+    window.addEventListener("afterprint", cleanup, {once:true});
+    window.print();
+  } catch (error) {
+    window.removeEventListener("afterprint", cleanup);
+    cleanup();
+    status(error.message);
+  }
 });

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'; connect-src 'none'">
-<title>ArabDesign Open | قالب PowerPoint الخاص بك</title><link rel="stylesheet" href="style.css"><script defer src="powerpoint.js"></script></head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob: data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>ArabDesign Open | قالب PowerPoint الخاص بك</title><link rel="stylesheet" href="style.css"><script defer src="powerpoint.js?v=3"></script></head>
 <body>
 <header class="top"><span class="mark" aria-hidden="true">أ</span><strong dir="ltr">ArabDesign Open</strong><a class="local" href="index.html">القالب العام</a></header>
 <main><div class="intro"><h1>استخدم قالب الشهادة الأصلي</h1><p>اختر ملفك من جهازك. يبقى القالب والأسماء والخط داخل المتصفح.</p></div>
@@ -11,11 +11,24 @@
 <label>الخط من جهازك، اختياري (.ttf أو .otf)<input id="font" type="file" accept=".ttf,.otf"></label>
 <label>النموذج<select id="model"><option value="1">الشريحة ١</option><option value="2">الشريحة ٢</option><option value="3">الشريحة ٣</option></select></label>
 <label>الأسماء من CSV<input id="csv" type="file" accept=".csv"></label>
-<a href="sample.csv" download>تنزيل ملف مثال</a>
+<a href="sample.csv" download>تنزيل نموذج CSV</a>
+<label>الأسماء (اسم في كل سطر)<textarea id="names" rows="3" placeholder="أضف الأسماء يدويًا أو استورد CSV"></textarea></label>
+<button type="button" id="names-csv" class="link" disabled>تنزيل قائمة الأسماء CSV</button>
+<details open><summary>محتوى الشهادة</summary>
+<label>مقدمة الشهادة<input id="intro" maxlength="130" placeholder="تتقدم الجهة بخالص الشكر والتقدير إلى"></label>
+<label>نص التكريم<textarea id="body" rows="4" maxlength="350" placeholder="اكتب سبب التكريم والفعالية"></textarea></label>
+<label>صفة الموقّع<input id="role" maxlength="75"></label>
+<label>اسم الموقّع<input id="signer" maxlength="75"></label>
+<label id="org-field" hidden>اسم الجهة بجانب الشعار<textarea id="org" maxlength="150" rows="3">الإدارة العامة للتعليم
+بالمنطقة الشرقية
+الشؤون التعليمية
+إدارة الطفولة المبكرة</textarea></label>
+<label id="logo-field" hidden>الشعار المقابل (اختياري)<input id="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+</details>
 <label>المستفيد<select id="person"></select></label>
 <label>نطاق التنزيل<select id="scope"><option value="all">كل الأسماء</option><option value="one">الشهادة المحددة</option></select></label>
 </section><section class="preview"><div class="preview-head"><h2>معاينة تقريبية</h2></div>
 <div class="stage"><canvas id="preview" width="1200" height="850" hidden aria-label="معاينة تقريبية للشهادة"></canvas></div>
-<div class="preview-foot"><button id="download" class="primary" disabled>تنزيل PowerPoint قابل للتعديل</button></div>
+<div class="preview-foot"><button id="download" class="primary" disabled>تنزيل PowerPoint قابل للتعديل</button><button id="png" disabled>تنزيل PNG</button><button id="print" disabled>طباعة / PDF</button></div>
 <p id="status" role="status">اختر قالب الشهادة الأصلي للبدء.</p>
-</section></div></main></body></html>
+</section></div></main><div id="print-area" aria-hidden="true"></div></body></html>
